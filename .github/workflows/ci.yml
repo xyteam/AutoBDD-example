@@ -1,0 +1,45 @@
+name: AutoBDD e2e tests
+
+on:
+  # automatic: every push to the default branch and every pull request
+  push:
+    branches: [master]
+  pull_request:
+  # manual: "Run workflow" button on the Actions tab
+  workflow_dispatch:
+
+concurrency:
+  group: autobdd-e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Run AutoBDD e2e suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run e2e tests via AutoBDD docker image
+        env:
+          AutoBDD_Ver: "3.0.0"
+          ABDD_PROJECT: "AutoBDD-example"
+        run: |
+          # Mirror the documented local invocation (README): the compose mounts
+          # ${PWD} under /home/${USER}/..., so USER must stay a non-root user
+          # (the startup script maps HOME=/home/$USER for non-root users).
+          export USER="$(whoami)"
+          export HOSTOS="$(uname -s)"
+          export USERID="$(id -u)"
+          export GROUPID="$(id -g)"
+          docker compose -f docker-compose.docker.yml run --rm \
+            autobdd-example-run "make e2e-test"
+
+      - name: Upload cucumber report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autobdd-report
+          path: test-results/
+          if-no-files-found: ignore
